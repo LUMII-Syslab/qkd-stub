@@ -87,14 +87,17 @@ async fn no_sender_means_no_overhead_or_failure() {
 
 #[tokio::test]
 async fn setup_data_apis_describe_a_demo() {
-    rustls::crypto::ring::default_provider()
+    rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
         .ok();
     let dir = tempfile::tempdir().unwrap();
     let demo = dir.path().join("demo");
     setup::run(
         Command::Demo {
-            command: DemoCommand::Init { dir: demo.clone() },
+            command: DemoCommand::Init {
+                dir: demo.clone(),
+                algorithm: Default::default(),
+            },
         },
         &demo.join("unused.toml"),
     )

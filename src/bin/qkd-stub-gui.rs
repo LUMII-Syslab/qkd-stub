@@ -40,7 +40,7 @@ fn main() {
             std::process::exit(if error.use_stderr() { 2 } else { 0 });
         }
     };
-    if rustls::crypto::ring::default_provider()
+    if rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
         .is_err()
     {

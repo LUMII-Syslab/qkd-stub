@@ -4,7 +4,7 @@ use crate::{
     keys::Psk,
     tls,
 };
-use clap::{Args, Subcommand};
+use clap::{Args, Subcommand, ValueEnum};
 use rcgen::{
     BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, KeyPair,
     KeyUsagePurpose,
@@ -80,6 +80,9 @@ pub enum TlsCommand {
         ip: Vec<IpAddr>,
         #[arg(long)]
         out: Option<PathBuf>,
+        /// Generate this kind of key, or require the existing key to match. New keys default to ecdsa-p256.
+        #[arg(long)]
+        algorithm: Option<KeyAlgorithm>,
     },
     /// Install a signed PEM leaf certificate and optional intermediate chain.
     Install {
@@ -142,6 +145,9 @@ pub enum DemoCommand {
     Init {
         #[arg(long, default_value = "qkd-demo")]
         dir: PathBuf,
+        /// Algorithm for the demo CA and all server and client identities.
+        #[arg(long, value_enum, default_value = "ecdsa-p256")]
+        algorithm: KeyAlgorithm,
     },
     /// Verify both running demo endpoints using their client certificates.
     Verify {
@@ -152,6 +158,29 @@ pub enum DemoCommand {
         #[arg(long, default_value = "https://localhost:8444")]
         url_b: String,
     },
+}
+
+#[derive(Clone, Copy, Debug, Default, ValueEnum)]
+pub enum KeyAlgorithm {
+    #[default]
+    EcdsaP256,
+    #[value(name = "ml-dsa-44")]
+    MlDsa44,
+    #[value(name = "ml-dsa-65")]
+    MlDsa65,
+    #[value(name = "ml-dsa-87")]
+    MlDsa87,
+}
+
+impl KeyAlgorithm {
+    fn signature_algorithm(self) -> &'static rcgen::SignatureAlgorithm {
+        match self {
+            Self::EcdsaP256 => &rcgen::PKCS_ECDSA_P256_SHA256,
+            Self::MlDsa44 => &rcgen::PKCS_ML_DSA_44,
+            Self::MlDsa65 => &rcgen::PKCS_ML_DSA_65,
+            Self::MlDsa87 => &rcgen::PKCS_ML_DSA_87,
+        }
+    }
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -400,7 +429,12 @@ fn params(names: Vec<String>, common_name: &str, client: bool) -> Result<Certifi
     Ok(params)
 }
 
-fn csr(config: &Settings, names: Vec<String>, out: &Path) -> Result<()> {
+fn csr(
+    config: &Settings,
+    names: Vec<String>,
+    out: &Path,
+    algorithm: Option<KeyAlgorithm>,
+) -> Result<()> {
     if out.exists() {
         return Err(format!("{} already exists; choose a new --out path", out.display()).into());
     }
@@ -409,9 +443,15 @@ fn csr(config: &Settings, names: Vec<String>, out: &Path) -> Result<()> {
     }
     let params = params(names, &config.kme_id, false)?;
     let key = if config.tls_key.exists() {
-        KeyPair::from_pem(&fs::read_to_string(&config.tls_key)?)?
+        let key = KeyPair::from_pem(&fs::read_to_string(&config.tls_key)?)?;
+        if let Some(algorithm) = algorithm
+            && key.algorithm() != algorithm.signature_algorithm()
+        {
+            return Err("existing private key does not match the requested algorithm".into());
+        }
+        key
     } else {
-        let key = KeyPair::generate()?;
+        let key = KeyPair::generate_for(algorithm.unwrap_or_default().signature_algorithm())?;
         write_file(&config.tls_key, key.serialize_pem().as_bytes(), false)?;
         key
     };
@@ -471,7 +511,7 @@ fn validate_server(certificates: &[CertificateDer<'static>], key_path: &Path) ->
         if child.issuer() != issuer.subject() {
             return Err("server certificate chain must be in leaf-to-issuer order".into());
         }
-        child.verify_signature(Some(issuer.public_key()))?;
+        tls::verify_chain_link(&child, &issuer)?;
     }
     Ok(())
 }
@@ -836,6 +876,7 @@ fn configure(path: &Path, args: Configure) -> Result<()> {
                     &config,
                     names.split(',').map(|s| s.trim().to_owned()).collect(),
                     &out,
+                    None,
                 )?;
             }
         }
@@ -893,7 +934,7 @@ fn configure(path: &Path, args: Configure) -> Result<()> {
     Ok(())
 }
 
-fn demo(dir: &Path) -> Result<()> {
+fn demo(dir: &Path, algorithm: KeyAlgorithm) -> Result<()> {
     if dir.exists() {
         return Err(
             "demo directory already exists; choose a new --dir to preserve existing credentials"
@@ -901,7 +942,7 @@ fn demo(dir: &Path) -> Result<()> {
         );
     }
     private_dir(dir)?;
-    let ca_key = KeyPair::generate()?;
+    let ca_key = KeyPair::generate_for(algorithm.signature_algorithm())?;
     let mut ca_params = params(Vec::new(), "QKD stub demo CA", false)?;
     ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
     ca_params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
@@ -919,13 +960,15 @@ fn demo(dir: &Path) -> Result<()> {
         ("client-a", true),
         ("client-b", true),
     ] {
-        let key = KeyPair::generate()?;
+        let key = KeyPair::generate_for(algorithm.signature_algorithm())?;
         let names = if client {
             vec![]
         } else {
             vec!["localhost".into(), "127.0.0.1".into(), "::1".into()]
         };
-        let cert = params(names, name, client)?.signed_by(&key, &issuer)?;
+        let mut leaf_params = params(names, name, client)?;
+        leaf_params.use_authority_key_identifier_extension = true;
+        let cert = leaf_params.signed_by(&key, &issuer)?;
         write_file(
             &dir.join(format!("{name}.pem")),
             cert.pem().as_bytes(),
@@ -1041,8 +1084,8 @@ pub async fn run(command: Command, path: &Path) -> Result<Option<Settings>> {
     match command {
         Command::Configure(args) => configure(path, args)?,
         Command::Demo {
-            command: DemoCommand::Init { dir },
-        } => demo(&dir)?,
+            command: DemoCommand::Init { dir, algorithm },
+        } => demo(&dir, algorithm)?,
         Command::Demo {
             command: DemoCommand::Verify { dir, url_a, url_b },
         } => demo_verify(&dir, &url_a, &url_b).await?,
@@ -1059,12 +1102,18 @@ pub async fn run(command: Command, path: &Path) -> Result<Option<Settings>> {
                 }
                 Command::Check => check(&config)?,
                 Command::Tls { command } => match command {
-                    TlsCommand::Csr { mut dns, ip, out } => {
+                    TlsCommand::Csr {
+                        mut dns,
+                        ip,
+                        out,
+                        algorithm,
+                    } => {
                         dns.extend(ip.iter().map(ToString::to_string));
                         csr(
                             &config,
                             dns,
                             &out.unwrap_or_else(|| parent(path).join("server.csr.pem")),
+                            algorithm,
                         )?;
                     }
                     TlsCommand::Install { certificate, chain } => {

@@ -268,3 +268,63 @@ fn standalone_demo_roundtrip_and_wrong_psk_detection() {
         false,
     );
 }
+
+#[test]
+fn mldsa_csr_renewal_and_demo_roundtrip() {
+    for algorithm in ["ml-dsa-44", "ml-dsa-65", "ml-dsa-87"] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        invoke(root, &["configure", "--non-interactive"], true);
+        invoke(
+            root,
+            &["tls", "csr", "--dns", "localhost", "--algorithm", algorithm],
+            true,
+        );
+        let config = root.join("qkd-stub-data");
+        let key = fs::read(config.join("server.key.pem")).unwrap();
+        let csr = fs::read(config.join("server.csr.pem")).unwrap();
+        invoke(
+            root,
+            &["tls", "csr", "--dns", "localhost", "--out", "renewal.pem"],
+            true,
+        );
+        let mismatch = if algorithm == "ml-dsa-44" {
+            "ml-dsa-65"
+        } else {
+            "ml-dsa-44"
+        };
+        invoke(
+            root,
+            &[
+                "tls",
+                "csr",
+                "--dns",
+                "localhost",
+                "--out",
+                "mismatch.pem",
+                "--algorithm",
+                mismatch,
+            ],
+            false,
+        );
+        assert_eq!(fs::read(config.join("server.key.pem")).unwrap(), key);
+        assert_eq!(fs::read(config.join("server.csr.pem")).unwrap(), csr);
+        assert!(!root.join("mismatch.pem").exists());
+        invoke(
+            root,
+            &["demo", "init", "--dir", "demo", "--algorithm", algorithm],
+            true,
+        );
+        let (_a, port_a) = start(root, "a");
+        let (_b, port_b) = start(root, "b");
+        let url_a = format!("https://localhost:{port_a}");
+        let url_b = format!("https://localhost:{port_b}");
+        invoke(
+            root,
+            &[
+                "demo", "verify", "--dir", "demo", "--url-a", &url_a, "--url-b", &url_b,
+            ],
+            true,
+        );
+    }
+}
