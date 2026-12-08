@@ -277,7 +277,14 @@ fn mldsa_csr_renewal_and_demo_roundtrip() {
         invoke(root, &["configure", "--non-interactive"], true);
         invoke(
             root,
-            &["tls", "csr", "--dns", "localhost", "--algorithm", algorithm],
+            &[
+                "tls",
+                "csr",
+                "--dns",
+                "localhost",
+                "--key-algorithm",
+                algorithm,
+            ],
             true,
         );
         let config = root.join("qkd-stub-data");
@@ -302,7 +309,7 @@ fn mldsa_csr_renewal_and_demo_roundtrip() {
                 "localhost",
                 "--out",
                 "mismatch.pem",
-                "--algorithm",
+                "--key-algorithm",
                 mismatch,
             ],
             false,
@@ -312,7 +319,14 @@ fn mldsa_csr_renewal_and_demo_roundtrip() {
         assert!(!root.join("mismatch.pem").exists());
         invoke(
             root,
-            &["demo", "init", "--dir", "demo", "--algorithm", algorithm],
+            &[
+                "demo",
+                "init",
+                "--dir",
+                "demo",
+                "--cert-signature-algorithm",
+                algorithm,
+            ],
             true,
         );
         let (_a, port_a) = start(root, "a");

@@ -166,7 +166,7 @@ def main():
             directory = Path(tmp) / str(level)
             directory.mkdir()
             run(directory, BINARY, 'demo', 'init', '--dir', 'demo',
-                '--algorithm', f'ml-dsa-{level}')
+                '--cert-signature-algorithm', f'ml-dsa-{level}')
             check_demo_certificates(directory, level)
             install_external_chain(directory, level)
             exercise_servers(directory)

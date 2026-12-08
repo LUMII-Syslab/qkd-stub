@@ -80,8 +80,11 @@ pub enum TlsCommand {
         ip: Vec<IpAddr>,
         #[arg(long)]
         out: Option<PathBuf>,
-        /// Generate this kind of key, or require the existing key to match. New keys default to ecdsa-p256.
-        #[arg(long)]
+        /// Server key algorithm used to sign the CSR. New keys default to ecdsa-p256.
+        ///
+        /// An existing key must match if this option is supplied. The issuing CA chooses
+        /// the signature algorithm for the resulting certificate.
+        #[arg(long = "key-algorithm", alias = "algorithm")]
         algorithm: Option<KeyAlgorithm>,
     },
     /// Install a signed PEM leaf certificate and optional intermediate chain.
@@ -145,8 +148,13 @@ pub enum DemoCommand {
     Init {
         #[arg(long, default_value = "qkd-demo")]
         dir: PathBuf,
-        /// Algorithm for the demo CA and all server and client identities.
-        #[arg(long, value_enum, default_value = "ecdsa-p256")]
+        /// Digital signature algorithm for the demo CA certificate and every server and client certificate it issues.
+        #[arg(
+            long = "cert-signature-algorithm",
+            alias = "algorithm",
+            value_enum,
+            default_value = "ecdsa-p256"
+        )]
         algorithm: KeyAlgorithm,
     },
     /// Verify both running demo endpoints using their client certificates.

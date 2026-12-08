@@ -122,7 +122,7 @@ curl --fail --cacert qkd-demo/ca.pem \
 
 ## Provisioning your own endpoints
 
-To try post-quantum **certificate authentication**, use `demo init --algorithm ml-dsa-65`
+To try post-quantum **certificate authentication**, use `demo init --cert-signature-algorithm ml-dsa-65`
 in either quickstart, then run `serve` and `demo verify` as usual.
 This creates an ML-DSA test CA and ML-DSA credentials for both servers and both
 clients. ML-DSA-44, -65 and -87 work with TLS 1.3. The default demo uses
