@@ -21,7 +21,7 @@ struct Args {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
-    rustls::crypto::ring::default_provider()
+    rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
         .map_err(|_| "could not install TLS crypto provider")?;
     let Some(settings) = setup::run(args.command, &args.config).await? else {

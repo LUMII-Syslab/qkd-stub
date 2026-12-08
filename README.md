@@ -122,6 +122,12 @@ curl --fail --cacert qkd-demo/ca.pem \
 
 ## Provisioning your own endpoints
 
+To try post-quantum **certificate authentication**, use `demo init --cert-signature-algorithm ml-dsa-65`
+in either quickstart, then run `serve` and `demo verify` as usual.
+This creates an ML-DSA test CA and ML-DSA credentials for both servers and both
+clients. ML-DSA-44, -65 and -87 work with TLS 1.3. The default demo uses
+ECDSA P-256. The choice affects authentication, not how the stubs derive keys.
+
 For device-style provisioning with your own CA, start with `qkd-stub configure`.
 It generates a local private key and CSR, saves the configuration, and can resume
 after your CA signs the request. Use `check` to validate setup and `serve` to start
@@ -135,15 +141,16 @@ machines. Each server may use its own TLS certificate and client CA. Details:
 
 ## Building and testing from source
 
-Windows: [Windows quickstart](docs/windows.md). GitHub Actions runs the full test
-suite on Windows and Linux. The
+Windows: [Windows quickstart](docs/windows.md). GitHub Actions runs the Rust and
+classical HTTPS tests on Windows and Linux, plus a Python ML-DSA interoperability
+test on Linux. The
 [signed Windows build workflow](docs/windows-signing.md) produces an x64
 `qkd-stub.exe` and `qkd-stub-gui.exe`, with tagged builds stored in GitHub Releases
 after publication. Build the dashboard from source with
 `cargo build --release --locked --features gui`.
 
 On Linux: Rust 1.89+, a C compiler, and, for the integration tests, OpenSSL 3,
-Python 3.11+, and curl. On Ubuntu 24.04 (verified on a fresh container):
+Python 3.11+, and curl. On Ubuntu 24.04:
 
 ```sh
 sudo apt-get update
@@ -156,7 +163,10 @@ for t in setup https mtls psk; do python3 tests/$t.py; done
 ```
 
 Other versions, rustup and the version notes: [Ubuntu prerequisites](https://github.com/LUMII-Syslab/qkd-stub/wiki/Ubuntu-Prerequisites).
-The Python tests use `scripts/gen-*.sh` to create OpenSSL test credentials.
+The classical Python tests use `scripts/gen-*.sh` to create OpenSSL test credentials.
+For `python3 tests/mldsa.py`, both `openssl version` and
+`python3 -c "import ssl; print(ssl.OPENSSL_VERSION)"` must report OpenSSL 3.5
+or newer. This additional test is independent of the executable-only demo.
 
 ## Key IDs and derivation
 

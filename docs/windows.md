@@ -1,8 +1,8 @@
 # Windows quickstart
 
 The downloaded executable can provision and test endpoints on its own. No WSL,
-Bash, OpenSSL, Python, or Rust is needed. GitHub Actions tests the native Windows build and all
-integration tests on Windows Server 2022, alongside Ubuntu 24.04.
+Bash, OpenSSL, Python, or Rust is needed. GitHub Actions tests the native Windows build,
+executable-only demos, and classical Python integration suites on Windows Server 2022.
 
 ## Signed executable
 
@@ -44,6 +44,8 @@ The remaining examples use **Command Prompt (cmd.exe)** from the repository root
 - Python 3.11 or newer, available as `python` on PATH.
 - OpenSSL 3, available as `openssl` on PATH. This is a command-line prerequisite
   for generating test certificates and running the tests; the server uses Rustls.
+  The separate `python tests\mldsa.py` test requires OpenSSL 3.5+ both on PATH
+  and in the Python `ssl` module.
 
 Open a new terminal after installation and check:
 

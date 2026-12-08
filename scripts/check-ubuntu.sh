@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage: check-ubuntu.sh [IMAGE]   (default: ubuntu:24.04)
 # Verifies the README prerequisites and quickstart on a fresh Ubuntu container:
-# installs the minimal packages, builds, runs the quickstart and all tests.
+# installs the minimal packages, builds, runs the quickstart, Rust tests and classical Python tests.
 # Requires Docker and network access. The working tree is mounted read-only.
 set -euo pipefail
 image=${1:-ubuntu:24.04}

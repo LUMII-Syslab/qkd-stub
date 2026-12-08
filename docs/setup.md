@@ -38,6 +38,13 @@ refused. Certificates last one year. The test CA's private key is not retained;
 create a new demo directory when new credentials are needed. These are test
 credentials, not an organizational PKI.
 
+For a TLS 1.3 demo with ML-DSA certificates, use `demo init --cert-signature-algorithm ml-dsa-65`
+in a fresh directory, then run the same `serve` and `demo verify` commands. The
+demo uses that algorithm to generate its keys and sign all five certificates.
+Choose `ecdsa-p256` (the default), `ml-dsa-44`, `ml-dsa-65` or `ml-dsa-87`.
+Both peers must support the chosen authentication algorithm. It does not select a TLS key-exchange
+group or change the simulated QKD keys.
+
 To change ports, edit `listen` in each generated configuration and pass matching
 `--url-a https://localhost:PORT` and `--url-b https://localhost:PORT` to
 `demo verify`. Use `--dir` there too when using a custom demo directory.
@@ -69,17 +76,28 @@ Create a saved configuration without prompting:
 
 ```powershell
 .\qkd-stub.exe configure --non-interactive --kme-id KME-A --peer-kme-id KME-B --listen 0.0.0.0:8443
-.\qkd-stub.exe tls csr --dns kme-a.example.org --ip 192.0.2.10 --out server.csr.pem
 ```
 
-CSR generation uses an ECDSA P-256 private key stored locally in PKCS#8 PEM.
+Next, generate a server key and a certificate signing request (CSR). This
+example signs the request with an ML-DSA-65 key; omit `--key-algorithm` to
+generate an ECDSA P-256 key by default:
+
+```powershell
+.\qkd-stub.exe tls csr --key-algorithm ml-dsa-65 --dns kme-a.example.org --ip 192.0.2.10 --out server.csr.pem
+```
+
+New private keys are stored locally in PKCS#8 PEM. `--key-algorithm` accepts
+the same four choices as the demo. The CA must be able to verify the CSR. It
+chooses its own signature algorithm when issuing the certificate: for example,
+an ECDSA CA can sign a certificate containing the server's ML-DSA public key.
 Repeat `--dns` or `--ip` for multiple SANs; at least one is required. The CSR
 requests server-authentication usage. Only send the CSR to your CA. This is a
 software-stored private key, not a hardware-backed/non-exportable key.
 
-An existing private key is reused. An existing CSR output is never overwritten;
-use a new `--out` path for renewal. Without `--out`, the CSR is written as
-`server.csr.pem` beside the configuration.
+An existing private key is reused. Omit `--key-algorithm` to keep its algorithm;
+specifying a different one fails without replacing the key. An existing CSR
+output is never overwritten; use a new `--out` path for renewal. Without
+`--out`, the CSR is written as `server.csr.pem` beside the configuration.
 
 Have your CA sign the CSR, then install its response:
 
@@ -135,7 +153,7 @@ server after provisioning changes.
 | `configure [--non-interactive]` | Create or resume saved configuration |
 | `serve` | Start from saved configuration |
 | `check` | Validate local setup |
-| `tls csr --dns NAME / --ip ADDRESS [--out FILE]` | Generate/reuse private key and emit CSR |
+| `tls csr --dns NAME / --ip ADDRESS [--key-algorithm ALG] [--out FILE]` | Generate/reuse a private key and emit a CSR |
 | `tls install FILE [--chain FILE]` | Install the signed server certificate |
 | `tls trust add FILE` | Add trusted client CAs |
 | `tls trust list` | Inspect trusted CA certificates/fingerprints |
@@ -144,7 +162,7 @@ server after provisioning changes.
 | `psk generate` / `psk import FILE` | Provision the pair's shared secret |
 | `sae add ID --code N [--cert FILE --selector N]` | Register a local or remote SAE |
 | `sae list` / `sae remove ID` | Inspect or remove SAE entries |
-| `demo init [--dir DIRECTORY]` | Generate a complete local test environment |
+| `demo init [--dir DIRECTORY] [--cert-signature-algorithm ALG]` | Generate a complete local test environment |
 | `demo verify [--dir DIRECTORY] [--url-a URL --url-b URL]` | Test both running demo endpoints |
 
 Every command supports `--help`. Only `configure` prompts; it requires a terminal
